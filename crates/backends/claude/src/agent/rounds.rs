@@ -650,7 +650,10 @@ pub(super) fn run_rounds<'a>(
                             }
                             let handler = if (definition.is_none()
                                 && !super::async_tools::is_wait(state, name))
-                                || (state.code_only && name != "exec" && name != "wait")
+                                || (state.code_only
+                                    && name != "exec"
+                                    && name != "wait"
+                                    && name != crate::plan::TOOL_NAME)
                             {
                                 None
                             } else if cursor.dynamic_tool_names.contains(name) {

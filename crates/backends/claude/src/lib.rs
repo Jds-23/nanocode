@@ -61,6 +61,7 @@ mod claude_bash;
 mod claude_files;
 mod claude_output;
 mod claude_tools;
+mod plan;
 pub use claude_tools::install_shared_tools;
 mod code_mode_policy;
 pub use code_mode_policy::HAND_TOOLS;

@@ -559,6 +559,7 @@ pub struct ClaudeTools {
     pub(crate) turn_hold: Vec<TurnHold>,
     pub(crate) round_notices: Vec<RoundNotices>,
     pub(crate) working_directory: Option<Arc<Atom<std::path::PathBuf>>>,
+    pub(crate) plan: Option<Arc<crate::plan::ClaudePlan>>,
 }
 impl nanocode_tools::ToolCollection for ClaudeTools {
     type Error = NanocodeError;
@@ -4296,6 +4297,7 @@ struct State {
     tools_ready: Vec<Arc<dyn Fn() -> Result<()> + Send + Sync>>,
     tool_hooks: Vec<Arc<dyn crate::ClaudeToolHooks>>,
     server_tools: Vec<ServerToolDefinition>,
+    plan: Option<Arc<crate::plan::ClaudePlan>>,
     async_cells: Option<async_tools::Jobs>,
     handlers: HashMap<String, Handler>,
     discovered: Arc<Atom<HashSet<String>>>,
@@ -5707,11 +5709,27 @@ fn delivered_notice(conversation: &Conversation, prefix: &str) -> Option<String>
 }
 
 fn latest_developer_notice(snapshot: &Snapshot, prefix: &str) -> Option<String> {
+    latest_notice_where(snapshot, &[DEVELOPER_NOTICE_OPEN], |text| {
+        text.starts_with(prefix)
+    })
+}
+
+fn latest_plan_notice(snapshot: &Snapshot) -> Option<String> {
+    latest_notice_where(snapshot, &crate::plan::NOTICE_MARKS, |text| {
+        crate::plan::noticed(text).is_some()
+    })
+}
+
+fn latest_notice_where(
+    snapshot: &Snapshot,
+    marks: &[&str],
+    matches: impl Fn(&str) -> bool,
+) -> Option<String> {
     if let Some((_, text)) = snapshot
         .developer_notices
         .iter()
         .rev()
-        .find(|(_, text)| text.starts_with(prefix))
+        .find(|(_, text)| matches(text))
     {
         return Some(text.clone());
     }
@@ -5720,7 +5738,9 @@ fn latest_developer_notice(snapshot: &Snapshot, prefix: &str) -> Option<String> 
         .messages
         .iter()
         .rev()
-        .filter(|message| message.role() == Role::User && message.mentions(DEVELOPER_NOTICE_OPEN))
+        .filter(|message| {
+            message.role() == Role::User && marks.iter().any(|mark| message.mentions(mark))
+        })
         .find_map(|message| {
             message
                 .view()
@@ -5731,7 +5751,7 @@ fn latest_developer_notice(snapshot: &Snapshot, prefix: &str) -> Option<String> 
                     ContentBlock::Text { text, .. } => text
                         .strip_prefix(DEVELOPER_NOTICE_OPEN)?
                         .strip_suffix(DEVELOPER_NOTICE_CLOSE)
-                        .filter(|text| text.starts_with(prefix))
+                        .filter(|text| matches(text))
                         .map(str::to_owned),
                     _ => None,
                 })
@@ -5745,6 +5765,42 @@ impl State {
         prefix: Option<&str>,
     ) -> Result<Option<Snapshot>> {
         context::append_developer_notice(self, text, prefix).await
+    }
+
+    async fn set_plan_mode(&self, mode: nanocode_agent_core::PlanMode) -> Result<()> {
+        use nanocode_agent_core::PlanMode;
+        let plan = self
+            .plan
+            .as_ref()
+            .ok_or(NanocodeError::UnsupportedCapability {
+                capability: "plan_mode",
+            })?;
+        if plan.mode() == mode {
+            return Ok(());
+        }
+        let prefix = crate::plan::notice_prefix(mode);
+        match mode {
+            PlanMode::On => {
+                let (text, path) = plan.entering()?;
+                plan.enter(&path);
+                if let Err(error) = self.append_developer_notice(text, Some(&prefix)).await {
+                    drop(plan.leave());
+                    return Err(error);
+                }
+            }
+            PlanMode::Off => {
+                let text = plan.leaving().await;
+                let left = plan.leave();
+                if let Err(error) = self.append_developer_notice(text, Some(&prefix)).await {
+                    if let Some(path) = left {
+                        plan.enter(&path);
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        assert_eq!(plan.mode(), mode, "plan mode switched");
+        Ok(())
     }
 
     fn workspace(&self) -> String {
@@ -8579,6 +8635,22 @@ impl LifecycleBackend for Driver {
                 .append_developer_notice(text, prefix.as_deref())
                 .await?
                 .is_some())
+        })
+    }
+    fn plan_mode(&self) -> Option<nanocode_agent_core::PlanMode> {
+        self.state.plan.as_ref().map(|plan| plan.mode())
+    }
+    fn set_plan_mode(&self, mode: nanocode_agent_core::PlanMode) -> BackendFuture<Result<()>> {
+        let state = self.state.clone();
+        Box::pin(async move { state.set_plan_mode(mode).await })
+    }
+    fn plan_review(&self) -> BackendFuture<Option<nanocode_agent_core::PlanReview>> {
+        let plan = self.state.plan.clone();
+        Box::pin(async move {
+            match plan {
+                Some(plan) => plan.review().await,
+                None => None,
+            }
         })
     }
     fn context(&self) -> BackendFuture<Result<AgentSessionContext>> {

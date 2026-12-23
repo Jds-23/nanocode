@@ -258,8 +258,22 @@ pub(super) fn install(
             subagent_hold,
         );
     }
+    if handle.origin() == Origin::Root {
+        native = with_plan(native, &tools, handle.session_id());
+    }
     native.shared_catalog = Some((tools, workspace, handle.clone(), mode));
     Ok(native)
+}
+
+fn with_plan(native: ClaudeTools, tools: &Tools, session_id: &str) -> ClaudeTools {
+    let plan = crate::plan::ClaudePlan::new(tools.plan_gate(), session_id);
+    let offered = Arc::clone(&plan);
+    let bound = Arc::clone(&plan);
+    let mut native = native
+        .dynamic_tools(move || offered.tools())
+        .agent_bound(move |agent, _| bound.bind(agent.downgrade()));
+    native.plan = Some(plan);
+    native
 }
 
 fn hold_hand_jobs(

@@ -115,8 +115,10 @@ pub(super) fn build_inner(mut builder: ClaudeBuilder) -> Result<(Arc<State>, Age
     let mut nested_tools = None;
     let mut recovery = None;
     let mut abandon = None;
+    let mut plan = None;
     if let Some(factory) = &builder.tools_factory {
         let native = factory(handle.clone())?;
+        plan = native.plan;
         nested_tools = native.nested_tools;
         recovery = native.recovery;
         abandon = native.abandon;
@@ -351,6 +353,7 @@ pub(super) fn build_inner(mut builder: ClaudeBuilder) -> Result<(Arc<State>, Age
             turn_hold: Vec::new(),
             round_notices: Vec::new(),
             working_directory: None,
+            plan: None,
         };
         let adapted = adapter(catalog)?;
         nested_tools = adapted.nested_tools;
@@ -473,6 +476,9 @@ pub(super) fn build_inner(mut builder: ClaudeBuilder) -> Result<(Arc<State>, Age
             )
         });
     restored.developer_notices.extend(stopped);
+    if let Some(plan) = &plan {
+        plan.restore(super::latest_plan_notice(&restored).as_deref());
+    }
     let kept_prefix = restored
         .context
         .as_ref()
@@ -757,6 +763,7 @@ pub(super) fn build_inner(mut builder: ClaudeBuilder) -> Result<(Arc<State>, Age
         tools_ready: builder.tools_ready,
         tool_hooks: builder.tool_hooks,
         server_tools: builder.server_tools,
+        plan,
         async_cells,
         handlers,
         discovered,

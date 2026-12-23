@@ -62,6 +62,20 @@ if not args.offline:
         raise ValueError('Upstream session title language line differs')
     if not embedded(bypass):
         raise ValueError('Upstream bypass permissions note differs')
+    plan_mode = json.loads((backend / 'prompts/plan-mode.json').read_text())
+    for key in ['exit', 'exit_plan_file', 'approved', 'rejected', 'rejected_feedback', 'missing']:
+        for piece in plan_mode[key].replace('{plan_file}', '\0').replace('{plan}', '\0').replace('{feedback}', '\0').split('\0'):
+            for line in filter(None, piece.split('\n')):
+                if not embedded(line):
+                    raise ValueError(f'Upstream plan mode text differs: {key}: {line!r}')
+    for line in plan_mode['tool']['description'].split('\n'):
+        for piece in filter(str.strip, line.split('AskUserQuestion')):
+            if not embedded(piece):
+                raise ValueError(f'Upstream ExitPlanMode description differs: {piece!r}')
+    allowed = plan_mode['tool']['input_schema']['properties']['allowedPrompts']
+    for described in [allowed, *allowed['items']['properties'].values()]:
+        if not embedded(described['description']):
+            raise ValueError('Upstream ExitPlanMode input schema differs')
     if args.capture:
         installed = Path(args.claude).resolve()
         if sha256(installed.read_bytes()) != manifest['executable_sha256']:
@@ -171,6 +185,14 @@ if not args.offline:
     if (backend / 'prompts/compact.md').read_text() != compact:
         raise ValueError('Upstream compaction prompt differs')
 profiles = {profile: first_request(output / profile) for profile in manifest['profiles']}
+plan_mode = json.loads((backend / 'prompts/plan-mode.json').read_text())
+plan_system = next(block['text'] for message in profiles['plan']['messages'] if message['role'] == 'system'
+                   for block in message['content'] if 'Plan mode is active.' in block.get('text', ''))
+plan_head, plan_tail = plan_mode['enter'].split('{plan_file}')
+plan_start = plan_system.index(plan_head)
+plan_path = plan_system[plan_start + len(plan_head):].split(' ', 1)[0]
+if not plan_system[plan_start:].startswith(plan_head + plan_path + plan_tail):
+    raise ValueError('Upstream plan mode reminder differs')
 blocks = profiles['full']['system'][1:]
 if any(request['system'][1:] != blocks for request in profiles.values()):
     raise ValueError('Core system blocks differ across upstream profiles')
