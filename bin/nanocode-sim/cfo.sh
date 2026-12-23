@@ -612,6 +612,9 @@ default_table='
 1 canary_nested_meta_catalog_keeps_escalation canary:8 --scenario nested_meta --mutation catalog_keeps_escalation
 1 canary_nested_meta_call_keeps_escalation canary:8 --scenario nested_meta --mutation call_keeps_escalation
 1 canary_nested_meta_upstream_prompt_mutated canary:8 --scenario nested_meta --mutation upstream_prompt_mutated
+4 plan_gate pass --scenario plan_gate
+1 plan_gate_twice pass --scenario plan_gate --twice
+1 canary_plan_gate_nested_open canary:8 --scenario plan_gate --mutation nested_open
 4 gc_unwind pass --scenario gc_unwind
 1 gc_unwind_twice pass --scenario gc_unwind --twice
 1 canary_gc_unwind_keeps_leftover_bits canary:8 --scenario gc_unwind --mutation keeps_leftover_bits

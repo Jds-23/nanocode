@@ -248,6 +248,7 @@ pub struct Tools {
     recovery: Option<Arc<dyn crate::ToolRecovery>>,
 
     effect_gate: Option<Arc<dyn crate::effects::EffectGate>>,
+    plan_gate: Arc<crate::plan::PlanGate>,
 
     holds: Option<crate::hold::Holds>,
 
@@ -332,6 +333,7 @@ impl Default for Tools {
             excluded_code_tools: HashSet::new(),
             recovery: None,
             effect_gate: None,
+            plan_gate: Arc::default(),
             holds: None,
             tool_settings: nanocode_tool_contracts::ToolSettings::DEFAULT,
             brief_code_tools: Arc::from([]),
@@ -658,6 +660,11 @@ impl Tools {
 
     pub(crate) fn effect_gate(&self) -> Option<Arc<dyn crate::effects::EffectGate>> {
         self.effect_gate.clone()
+    }
+
+    #[must_use]
+    pub fn plan_gate(&self) -> Arc<crate::plan::PlanGate> {
+        Arc::clone(&self.plan_gate)
     }
 
     pub(crate) fn holds(&self) -> Option<crate::hold::Holds> {

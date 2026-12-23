@@ -66,6 +66,7 @@ mod network;
 mod partitions;
 mod pgpool;
 mod pi_parity;
+mod plangate;
 mod plog;
 mod prompt_cache;
 mod refusals;
@@ -157,6 +158,7 @@ use crate::{
     partitions::{PartitionsMutation, PartitionsStats},
     pgpool::{PgPoolMutation, PgPoolStats},
     pi_parity::{PiParityMutation, PiParityStats},
+    plangate::{PlanGateMutation, PlanGateStats},
     plog::{PlogMutation, PlogStats},
     prompt_cache::{PromptCacheMutation, PromptCacheStats},
     repocache::{RepoCacheMutation, RepoCacheStats},
@@ -240,6 +242,7 @@ enum Scenario {
     Scale,
     HandAuto,
     NestedMeta,
+    PlanGate,
     GcUnwind,
     InterpDrop,
     CredentialPool,
@@ -321,6 +324,7 @@ struct Args {
     scale: ScaleConfig,
     hand_auto: HandAutoMutation,
     nested_meta: NestedMetaMutation,
+    plan_gate: PlanGateMutation,
     gc_unwind: GcUnwindMutation,
     interp_drop: InterpDropMutation,
     credential_pool: CredentialPoolMutation,
@@ -353,7 +357,7 @@ type Caught = BTreeMap<Invariant, (u64, u64, (u64, u64))>;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: nanocode-sim --tidy | --mutations | (--seed S | --seeds A..B) [--scenario agents|turns|runtime|websocket|http_server|alloc|egress|mpp|sync|streams|hands|cell_calls|long_thread|retention|request_close|host_interrupt|steer_carry|antigravity_durable|inbox_stress|capture|shell_stop|shell_memory|executor|dns|board|board_shards|controlplane|cost|plog|secrets|computer_fast|wakes|mcp_events|imports|facts|backend_facts|hand_router|workspace_host|board_sync|dispatcher|board_steer|board_brief|workspace_fs|repo_cache|workspace_sql|git_remote|workspace_stack|workspace_crash|live|partitions|lease|durable|scale|gc_unwind|interp_drop|credential_pool|held_await|holds|slog|append|spawn_burst|migrated|write_set|scope|thread_scope|pg_pool|flips|admission|formats|memory|audit_parity|cross_provider_parity|pi_parity|cold_resume_wire|wire_parity|harness_bisect] [--ops N] [--twice] [--seed-lines] [--jobs N] [--verbose]\n       turns: [--mutation {}] [--without {}]... [--live-seqs temporary|floor|gap|reuse] [--calm] [--policy gatelog|turnlog] [--row-limit BYTES] [--reopen-row-limit BYTES] [--chain-bytes BYTES] [--long TURNS] [--snapshot-ratio K] [--snapshot-rows N] [--takeover] [--retain TURNS] [--state-bytes N] [--event-bytes N] [--owners N]\n       runtime: [--store memory|sql|log] [--deferred-start] [--calm] [--wire transport|http] [--children local|remote] [--child-cancel-unsent-once] [--mutation {}|{}]\n       agents: [--mutation {}]
+        "usage: nanocode-sim --tidy | --mutations | (--seed S | --seeds A..B) [--scenario agents|turns|runtime|websocket|http_server|alloc|egress|mpp|sync|streams|hands|cell_calls|long_thread|retention|request_close|host_interrupt|steer_carry|antigravity_durable|inbox_stress|capture|shell_stop|shell_memory|executor|dns|board|board_shards|controlplane|cost|plog|secrets|computer_fast|wakes|mcp_events|imports|facts|backend_facts|hand_router|workspace_host|board_sync|dispatcher|board_steer|board_brief|workspace_fs|repo_cache|workspace_sql|git_remote|workspace_stack|workspace_crash|live|partitions|lease|durable|scale|plan_gate|gc_unwind|interp_drop|credential_pool|held_await|holds|slog|append|spawn_burst|migrated|write_set|scope|thread_scope|pg_pool|flips|admission|formats|memory|audit_parity|cross_provider_parity|pi_parity|cold_resume_wire|wire_parity|harness_bisect] [--ops N] [--twice] [--seed-lines] [--jobs N] [--verbose]\n       turns: [--mutation {}] [--without {}]... [--live-seqs temporary|floor|gap|reuse] [--calm] [--policy gatelog|turnlog] [--row-limit BYTES] [--reopen-row-limit BYTES] [--chain-bytes BYTES] [--long TURNS] [--snapshot-ratio K] [--snapshot-rows N] [--takeover] [--retain TURNS] [--state-bytes N] [--event-bytes N] [--owners N]\n       runtime: [--store memory|sql|log] [--deferred-start] [--calm] [--wire transport|http] [--children local|remote] [--child-cancel-unsent-once] [--mutation {}|{}]\n       agents: [--mutation {}]
        websocket: [--mutation {}]
        http_server: [--mutation {}]
        alloc: [--mutation overstate_size|forget_free|scribble]
@@ -391,6 +395,7 @@ fn usage() -> ExitCode {
        scale: [--load uniform|skewed] [--nodes 1,2,..,10] [--mutation {}]
        hand_auto: [--mutation {}]
        nested_meta: [--mutation {}]
+       plan_gate: [--mutation {}]
        gc_unwind: [--mutation {}]
        interp_drop: [--mutation {}]
        credential_pool: [--mutation {}]
@@ -443,6 +448,7 @@ fn usage() -> ExitCode {
         ScaleMutation::names(),
         HandAutoMutation::names(),
         NestedMetaMutation::names(),
+        PlanGateMutation::names(),
         GcUnwindMutation::names(),
         InterpDropMutation::names(),
         CredentialPoolMutation::names(),
@@ -546,6 +552,7 @@ fn parse_args(args: &[String]) -> Option<Args> {
     let mut scale = ScaleConfig::default();
     let mut hand_auto = HandAutoMutation::None;
     let mut nested_meta = NestedMetaMutation::None;
+    let mut plan_gate = PlanGateMutation::None;
     let mut gc_unwind = GcUnwindMutation::None;
     let mut interp_drop = InterpDropMutation::None;
     let mut credential_pool = CredentialPoolMutation::None;
@@ -693,6 +700,7 @@ fn parse_args(args: &[String]) -> Option<Args> {
                     "scale" => Scenario::Scale,
                     "hand_auto" => Scenario::HandAuto,
                     "nested_meta" => Scenario::NestedMeta,
+                    "plan_gate" => Scenario::PlanGate,
                     "gc_unwind" => Scenario::GcUnwind,
                     "interp_drop" => Scenario::InterpDrop,
                     "credential_pool" => Scenario::CredentialPool,
@@ -794,6 +802,7 @@ fn parse_args(args: &[String]) -> Option<Args> {
         }
         (Scenario::HandAuto, Some(name)) => hand_auto = HandAutoMutation::parse(name)?,
         (Scenario::NestedMeta, Some(name)) => nested_meta = NestedMetaMutation::parse(name)?,
+        (Scenario::PlanGate, Some(name)) => plan_gate = PlanGateMutation::parse(name)?,
         (Scenario::GcUnwind, Some(name)) => gc_unwind = GcUnwindMutation::parse(name)?,
         (Scenario::InterpDrop, Some(name)) => interp_drop = InterpDropMutation::parse(name)?,
         (Scenario::CredentialPool, Some(name)) => {
@@ -903,6 +912,7 @@ fn parse_args(args: &[String]) -> Option<Args> {
         scale,
         hand_auto,
         nested_meta,
+        plan_gate,
         gc_unwind,
         interp_drop,
         credential_pool,
@@ -1053,6 +1063,9 @@ fn scenario_replay(seed: u64, args: &Args) -> String {
     }
     if args.scenario == Scenario::NestedMeta {
         return nestedmeta::replay(seed, args.nested_meta);
+    }
+    if args.scenario == Scenario::PlanGate {
+        return plangate::replay(seed, args.plan_gate);
     }
     if args.scenario == Scenario::GcUnwind {
         return gcunwind::replay(seed, args.gc_unwind);
@@ -1467,6 +1480,7 @@ fn mutations() -> ExitCode {
     add("scale", ScaleMutation::names());
     add("hand_auto", HandAutoMutation::names());
     add("nested_meta", NestedMetaMutation::names());
+    add("plan_gate", PlanGateMutation::names());
     add("gc_unwind", GcUnwindMutation::names());
     add("interp_drop", InterpDropMutation::names());
     add("credential_pool", CredentialPoolMutation::names());
@@ -1567,6 +1581,7 @@ struct Totals {
     scale_totals: ScaleStats,
     hand_auto_totals: HandAutoStats,
     nested_meta_totals: NestedMetaStats,
+    plan_gate_totals: PlanGateStats,
     gc_unwind_totals: GcUnwindStats,
     interp_drop_totals: InterpDropStats,
     credential_pool_totals: CredentialPoolStats,
@@ -1644,6 +1659,7 @@ impl Totals {
         self.scale_totals.add(&other.scale_totals);
         self.hand_auto_totals.add(&other.hand_auto_totals);
         self.nested_meta_totals.add(&other.nested_meta_totals);
+        self.plan_gate_totals.add(&other.plan_gate_totals);
         self.gc_unwind_totals.add(&other.gc_unwind_totals);
         self.interp_drop_totals.add(&other.interp_drop_totals);
         self.credential_pool_totals
@@ -1981,6 +1997,13 @@ fn judge_one(seed: u64, args: &Args, totals: &mut Totals, caught: &mut Caught) -
             args.twice,
             args.options.verbose,
             &mut totals.nested_meta_totals,
+        ),
+        Scenario::PlanGate => plangate::judge(
+            seed,
+            args.plan_gate,
+            args.twice,
+            args.options.verbose,
+            &mut totals.plan_gate_totals,
         ),
         Scenario::WriteSet => writeset::judge(
             seed,
@@ -2352,6 +2375,7 @@ fn main() -> ExitCode {
             && args.workspace_crash != WorkspaceCrashMutation::None)
         || (args.scenario == Scenario::HandAuto && args.hand_auto != HandAutoMutation::None)
         || (args.scenario == Scenario::NestedMeta && args.nested_meta != NestedMetaMutation::None)
+        || (args.scenario == Scenario::PlanGate && args.plan_gate != PlanGateMutation::None)
         || (args.scenario == Scenario::GcUnwind && args.gc_unwind != GcUnwindMutation::None)
         || (args.scenario == Scenario::InterpDrop && args.interp_drop != InterpDropMutation::None)
         || (args.scenario == Scenario::CredentialPool
@@ -2470,6 +2494,7 @@ fn main() -> ExitCode {
         scale_totals,
         hand_auto_totals,
         nested_meta_totals,
+        plan_gate_totals,
         gc_unwind_totals,
         interp_drop_totals,
         credential_pool_totals,
@@ -2866,6 +2891,16 @@ fn main() -> ExitCode {
             args.twice,
             args.nested_meta,
             &nested_meta_totals,
+        );
+    }
+    if args.scenario == Scenario::PlanGate {
+        return plangate::report(
+            &args.seeds,
+            passed,
+            failed,
+            args.twice,
+            args.plan_gate,
+            &plan_gate_totals,
         );
     }
     if args.scenario == Scenario::Scope {

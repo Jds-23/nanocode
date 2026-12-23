@@ -100,6 +100,14 @@ impl ToolRuntime {
         Deferred::new(self.effect_gate.as_ref(), context, source)
     }
 
+    #[must_use]
+    pub fn plan_gate(&self) -> Arc<crate::plan::PlanGate> {
+        match &self.inner {
+            Runtime::Native(runtime) => runtime.registry.plan_gate(),
+            Runtime::Host(runtime) => runtime.plan_gate(),
+        }
+    }
+
     const fn stamp<'call>(&self, context: ToolContext<'call>) -> ToolContext<'call> {
         if self.tool_settings.is_default() {
             context
@@ -444,6 +452,9 @@ impl ToolRuntime {
     > {
         let context = self.stamp(context);
         Box::pin(async move {
+            if let Some(refused) = self.plan_gate().refusal(context.session_id(), name, &input) {
+                return Ok(refused);
+            }
             match &self.inner {
                 Runtime::Native(runtime) => {
                     crate::effects::gated(
@@ -717,6 +728,7 @@ impl NativeToolRuntime {
         self.prefer_direct |= tools.prefers_direct();
         self.layout.clone_from(&tools.code_tools_layout);
         let registry = Arc::make_mut(&mut self.registry);
+        registry.set_plan_gate(tools.plan_gate());
         registry.exclude_code_tools(&tools.excluded_code_tools);
         for policy in tools.code_mode_policies() {
             if !registry
@@ -873,6 +885,9 @@ impl NativeToolRuntime {
             &self.executors,
             self.ready_placement(&context.session_id).await,
         ) {
+            if let Some(refused) = self.registry.plan_gate().refuses_cells(&context.session_id) {
+                return Err(CodeModeHostError::unsent(refused));
+            }
             let tools = self.callbacks(hand.host.as_ref(), &context.session_id);
             let source = self
                 .exec_yield

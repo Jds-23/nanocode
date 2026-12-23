@@ -72,6 +72,7 @@ pub(crate) struct ToolRegistry {
     pub(super) hand_calls: Option<Arc<dyn crate::embedded::HandCalls>>,
     pub(super) hand_authorizer: Option<Arc<dyn HandAuthorizer>>,
     nested_gate: Arc<super::admission::AdmissionGate>,
+    plan_gate: Arc<crate::plan::PlanGate>,
     excluded_code_tools: HashSet<String>,
     held: Arc<HeldMetadata>,
     catalog: OnceLock<Arc<Catalog>>,
@@ -352,6 +353,15 @@ impl ToolRegistry {
         let open = OpenToolSpan::new(&span);
         if let Some(arguments_content) = &arguments_content {
             record_tool_content(&span, "tool.arguments", arguments_content);
+        }
+        if let Some(refused) = self.plan_gate.refused(
+            context.session_id(),
+            name,
+            &input,
+            crate::plan::PlanCall::Nested,
+        ) {
+            open.refuse(&refused);
+            return refused;
         }
         if self.excluded_code_tools.contains(name) {
             let refused = ToolOutput::error(format!(
@@ -703,10 +713,19 @@ impl ToolRegistry {
             hand_calls: None,
             hand_authorizer: None,
             nested_gate: Arc::default(),
+            plan_gate: Arc::default(),
             excluded_code_tools: HashSet::new(),
             held: Arc::default(),
             catalog: OnceLock::new(),
         }
+    }
+
+    pub(crate) fn plan_gate(&self) -> Arc<crate::plan::PlanGate> {
+        Arc::clone(&self.plan_gate)
+    }
+
+    pub(super) fn set_plan_gate(&mut self, gate: Arc<crate::plan::PlanGate>) {
+        self.plan_gate = gate;
     }
 
     pub(super) fn route_workspaces(

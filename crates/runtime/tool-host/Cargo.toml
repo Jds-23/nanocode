@@ -23,6 +23,7 @@ nanocode-sync.workspace = true
 nanocode-tools.workspace = true
 nanocode-types.workspace = true
 nanocode-types-core.workspace = true
+psh-classify.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 nanocode-trace.workspace = true

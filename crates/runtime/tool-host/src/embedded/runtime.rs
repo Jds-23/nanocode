@@ -44,6 +44,7 @@ pub struct EmbeddedToolRuntime {
     policies: Vec<Arc<dyn crate::CodeModeToolPolicy>>,
     recovery: Option<Arc<dyn crate::ToolRecovery>>,
     effect_gate: Option<Arc<dyn crate::effects::EffectGate>>,
+    plan_gate: Arc<crate::plan::PlanGate>,
     brief: Arc<[String]>,
     full: Option<Arc<[String]>>,
     also_direct: Arc<[String]>,
@@ -98,6 +99,7 @@ impl EmbeddedToolRuntime {
             policies: Vec::new(),
             recovery: None,
             effect_gate: None,
+            plan_gate: Arc::default(),
             brief: Arc::from([]),
             full: None,
             also_direct: Arc::from([]),
@@ -117,6 +119,11 @@ impl EmbeddedToolRuntime {
     #[must_use]
     pub const fn web_search_enabled(&self) -> bool {
         self.web_search
+    }
+
+    #[must_use]
+    pub fn plan_gate(&self) -> Arc<crate::plan::PlanGate> {
+        Arc::clone(&self.plan_gate)
     }
 
     const fn stamp<'call>(&self, context: ToolContext<'call>) -> ToolContext<'call> {
@@ -142,6 +149,7 @@ impl EmbeddedToolRuntime {
         self.policies = tools.code_mode_policies();
         self.recovery = tools.recovery();
         self.effect_gate = tools.effect_gate();
+        self.plan_gate = tools.plan_gate();
         self.brief = Arc::clone(&tools.brief_code_tools);
         self.full.clone_from(&tools.full_code_tools);
         self.also_direct = Arc::clone(&tools.direct_code_tools);
@@ -663,6 +671,9 @@ impl EmbeddedToolRuntime {
         context: ToolContext<'_>,
     ) -> Result<ToolOutput, CodeModeHostError> {
         let context = self.stamp(context);
+        if let Some(refused) = self.plan_gate.refusal(context.session_id(), name, &input) {
+            return Ok(refused);
+        }
         crate::effects::gated(
             self.effect_gate.as_ref(),
             name,
@@ -719,6 +730,9 @@ impl EmbeddedToolRuntime {
         let Some(host) = self.host() else {
             return Ok(code_mode_unavailable("exec"));
         };
+        if let Some(refused) = self.plan_gate.refuses_cells(context.session_id()) {
+            return Err(CodeModeHostError::unsent(refused));
+        }
         let source = self.yielding(
             host,
             self.exec_yield,
@@ -776,6 +790,9 @@ impl EmbeddedToolRuntime {
         let Some(host) = self.host() else {
             return Ok(code_mode_unavailable("exec"));
         };
+        if let Some(refused) = self.plan_gate.refuses_cells(&context.session_id) {
+            return Err(CodeModeHostError::unsent(refused));
+        }
         let source = self.yielding(
             host,
             self.exec_yield,

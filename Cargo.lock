@@ -1644,6 +1644,7 @@ dependencies = [
  "nanocode-http",
  "nanocode-image",
  "nanocode-platform",
+ "nanocode-psh-classify",
  "nanocode-sync",
  "nanocode-tool-contracts",
  "nanocode-tool-provider",

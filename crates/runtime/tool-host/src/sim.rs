@@ -17,6 +17,7 @@ pub enum Mutation {
     CodeModePinsSkipped,
     DirectFallbackDisabled,
     PromptFileOmitted,
+    PlanNestedOpen,
 }
 
 static MUTATION: AtomicU8 = AtomicU8::new(Mutation::None as u8);
