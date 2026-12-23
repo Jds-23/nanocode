@@ -504,7 +504,8 @@ fn command_popup(app: &App, composer_area: Rect, transcript_area: Rect, frame: &
                 ),
                 Span::styled(format!("{usage}  "), Style::default().fg(theme.text())),
             ]);
-            let about = nanocode_tui::unicode::ellipsize(about, width.saturating_sub(line.width()));
+            let about =
+                nanocode_tui::unicode::ellipsize(&about, width.saturating_sub(line.width()));
             line.push_span(Span::styled(about, Style::default().fg(theme.muted())));
             vec![line]
         }

@@ -10,6 +10,7 @@ mod cli;
 mod commands;
 #[cfg(unix)]
 mod cua;
+mod custom_commands;
 mod custom_endpoint;
 mod defaults;
 mod events;

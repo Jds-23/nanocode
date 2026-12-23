@@ -32,9 +32,8 @@ fn section(command: &str) -> &'static str {
             SECTIONS[2]
         }
         "/login" | "/provider" | "/wallet" | "/pass" => SECTIONS[5],
-        "/image" | "/img" | "/images" | "/paste" | "/detach" | "/copy" | "/skills" | "/mcp" => {
-            SECTIONS[4]
-        }
+        "/image" | "/img" | "/images" | "/paste" | "/detach" | "/copy" | "/skills"
+        | "/commands" | "/mcp" => SECTIONS[4],
         _ => SECTIONS[3],
     }
 }
@@ -173,11 +172,13 @@ pub struct Slash {
     pub unmuted: Option<Notifications>,
     pub resizes: u64,
     pub stream_events: u64,
+    pub custom_commands: Option<Vec<nanocode_home::CommandEntry>>,
 }
 
 pub enum HelpEntry {
     Keys,
     Command(&'static str, bool),
+    Custom(String, bool),
 }
 
 pub async fn last_session(host: &crate::host::Host) -> LastSession {
@@ -245,6 +246,7 @@ impl App {
                 entries.push(Some(HelpEntry::Command(command, usage.is_empty())));
             }
         }
+        self.custom_help(&mut items, &mut entries);
         let picker = Picker::new("Help", items).filterable().footer(
             "type to filter commands, descriptions and sections · enter run or fill in · esc close",
         );
@@ -256,6 +258,8 @@ impl App {
             HelpEntry::Keys => self.overlay = Some(Overlay::Help(0)),
             HelpEntry::Command(command, true) => self.command(&command[1..]),
             HelpEntry::Command(command, false) => self.composer.set_text(format!("{command} ")),
+            HelpEntry::Custom(name, false) => self.command(name),
+            HelpEntry::Custom(name, true) => self.composer.set_text(format!("/{name} ")),
         }
     }
 

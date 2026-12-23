@@ -173,6 +173,7 @@ pub enum AppEvent {
         id: u64,
         outcome: crate::nvim::HostEditOutcome,
     },
+    CustomCommand(crate::custom_commands::Expanded),
 }
 
 impl AppEvent {
@@ -212,6 +213,7 @@ impl AppEvent {
             Self::Notice(..) => "notice",
             Self::Applied(_) => "applied",
             Self::HostEditFinished { .. } => "host_edit_finished",
+            Self::CustomCommand(_) => "custom_command",
         }
     }
 }
@@ -1472,6 +1474,10 @@ impl App {
             }
             AppEvent::HostEditFinished { id, outcome } => {
                 self.finish_host_edit(id, outcome);
+                Redraw::Immediate
+            }
+            AppEvent::CustomCommand(expanded) => {
+                self.custom_command_expanded(expanded);
                 Redraw::Immediate
             }
         }
@@ -2829,7 +2835,7 @@ impl App {
                     .completion
                     .trim_end()
                     .to_owned();
-                if crate::commands::needs_argument(&text) {
+                if self.needs_argument(&text) {
                     self.composer.set_text(format!("{text} "));
                     return true;
                 }
@@ -3127,7 +3133,7 @@ impl App {
         if let Some(command) = text.strip_prefix('/')
             && !command.starts_with('/')
         {
-            self.command(command.trim());
+            self.run_command(command.trim(), queue);
             return;
         }
         if let Some(command) = text.strip_prefix('!')
@@ -3143,6 +3149,10 @@ impl App {
             self.message_focused(Scope::Main, id, text);
             return;
         }
+        self.send_main(text, queue);
+    }
+
+    pub(crate) fn send_main(&mut self, text: String, queue: bool) {
         if self.moved {
             self.composer.set_text(text);
             self.flash(OWNER_MOVED);
@@ -3205,6 +3215,10 @@ impl App {
     }
 
     pub(crate) fn command(&mut self, command: &str) {
+        self.run_command(command, false);
+    }
+
+    fn run_command(&mut self, command: &str, queue: bool) {
         let (name, argument) = command
             .split_once(' ')
             .map_or((command, ""), |(name, rest)| (name, rest.trim()));
@@ -3350,6 +3364,7 @@ impl App {
             "copy" => self.copy_last_reply(),
             "context" | "usage" => self.context_report(),
             "skills" | "skill" => self.open_skills(),
+            "commands" => self.open_custom_commands(),
             "image" | "img" => self.attach_image(argument),
             "paste" => self.paste_image(),
             "images" => self.images(argument),
@@ -3360,18 +3375,7 @@ impl App {
             "keys" | "?" => self.overlay = Some(Overlay::Help(0)),
             "quit" | "exit" | "q" => self.quit = true,
             "reload" | "restart" => self.request_reload(true),
-            other => {
-                let extra = self.host.config.clients.panel_command();
-                self.notice(
-                    NoticeLevel::Warning,
-                    match crate::commands::closest(other, extra) {
-                        Some(command) => {
-                            format!("unknown command /{other}; did you mean {command}?")
-                        }
-                        None => format!("unknown command /{other}; try /help"),
-                    },
-                );
-            }
+            other => self.custom_command(other, argument, queue),
         }
     }
 

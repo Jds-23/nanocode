@@ -1,4 +1,4 @@
-pub const COMMANDS: [(&str, &str, &str); 55] = [
+pub const COMMANDS: [(&str, &str, &str); 56] = [
     (
         "/model",
         "[model]",
@@ -100,6 +100,11 @@ pub const COMMANDS: [(&str, &str, &str); 55] = [
     ),
     ("/theme", "[auto|dark|light]", "choose the theme"),
     ("/skills", "", "insert a skill from this workspace"),
+    (
+        "/commands",
+        "",
+        "browse custom commands from .agents/commands and ~/.nanocode/commands, with their problems",
+    ),
     (
         "/image",
         "[path]",
@@ -226,6 +231,7 @@ pub const ALIASES: [(&str, &str); 12] = [
 use std::borrow::Cow;
 
 use nanocode_arguments::{Alias, Argument, Command, Group, Matches, Parser};
+use nanocode_home::CommandEntry;
 use nanocode_tui::fuzzy::{self, Field};
 
 use crate::app::App;
@@ -357,9 +363,9 @@ pub enum Popup {
         selected: Option<usize>,
     },
     Usage {
-        command: &'static str,
-        usage: &'static str,
-        about: &'static str,
+        command: Cow<'static, str>,
+        usage: Cow<'static, str>,
+        about: Cow<'static, str>,
     },
 }
 
@@ -400,13 +406,33 @@ fn ranked<'a, T>(query: &str, items: impl IntoIterator<Item = (Vec<Field<'a>>, T
 fn matching(
     prefix: &str,
     extra: Option<(&'static str, &'static str)>,
-) -> Vec<(&'static str, &'static str)> {
-    ranked(
-        prefix,
-        listed(extra).map(|(command, _, about)| {
-            (names(command).map(Field::Name).collect(), (command, about))
-        }),
-    )
+    custom: &[CommandEntry],
+) -> Vec<Candidate> {
+    let labels = custom
+        .iter()
+        .map(|entry| format!("/{}", entry.name))
+        .collect::<Vec<_>>();
+    let built_in = listed(extra).map(|(command, _, about)| {
+        (
+            names(command).map(Field::Name).collect(),
+            Candidate {
+                label: command.into(),
+                detail: about.into(),
+                completion: format!("{command} "),
+            },
+        )
+    });
+    let custom = custom.iter().zip(&labels).map(|(entry, label)| {
+        (
+            vec![Field::Name(label.as_str())],
+            Candidate {
+                label: label.clone().into(),
+                detail: crate::custom_commands::about(entry).into(),
+                completion: format!("{label} "),
+            },
+        )
+    });
+    ranked(prefix, built_in.chain(custom))
 }
 
 fn literal_words(usage: &'static str) -> Vec<&'static str> {
@@ -420,23 +446,32 @@ fn literal_words(usage: &'static str) -> Vec<&'static str> {
         .collect()
 }
 
-pub fn needs_argument(text: &str) -> bool {
-    COMMANDS
-        .iter()
-        .any(|(command, usage, _)| *command == text && !usage.is_empty() && !usage.starts_with('['))
+pub fn is_builtin(name: &str, extra: Option<(&'static str, &'static str)>) -> bool {
+    let typed = format!("/{name}");
+    listed(extra)
+        .map(|(command, _, _)| command)
+        .chain(ALIASES.iter().map(|(alias, _)| *alias))
+        .any(|known| known == typed)
 }
 
-pub fn closest(name: &str, extra: Option<(&'static str, &'static str)>) -> Option<&'static str> {
+pub fn closest(
+    name: &str,
+    extra: Option<(&'static str, &'static str)>,
+    custom: &[String],
+) -> Option<String> {
     let typed = format!("/{name}");
-    let close = fuzzy::nearest(
-        &typed,
-        listed(extra).flat_map(|(command, _, _)| names(command)),
-    )?;
+    let known = listed(extra)
+        .flat_map(|(command, _, _)| names(command))
+        .map(str::to_owned)
+        .chain(custom.iter().map(|name| format!("/{name}")))
+        .collect::<Vec<_>>();
+    let close = fuzzy::nearest(&typed, known.iter().map(String::as_str))?;
     Some(
         listed(extra)
             .map(|(command, _, _)| command)
             .find(|command| *command == canonical(close))
-            .unwrap_or(close),
+            .unwrap_or(close)
+            .to_owned(),
     )
 }
 
@@ -447,15 +482,9 @@ impl App {
             return None;
         }
         let extra = self.host.config.clients.panel_command();
+        let custom = self.slash.custom_commands.as_deref().unwrap_or_default();
         let Some((name, _)) = text.split_once(' ') else {
-            let candidates = matching(text, extra)
-                .into_iter()
-                .map(|(command, about)| Candidate {
-                    label: command.into(),
-                    detail: about.into(),
-                    completion: format!("{command} "),
-                })
-                .collect::<Vec<_>>();
+            let candidates = matching(text, extra, custom);
             return (!candidates.is_empty()).then(|| Popup::Choices {
                 selected: Some(self.chosen(&candidates).unwrap_or(0)),
                 candidates,
@@ -472,11 +501,38 @@ impl App {
             None => listed(extra)
                 .find(|(command, usage, _)| *command == canonical(name) && !usage.is_empty())
                 .map(|(command, usage, about)| Popup::Usage {
-                    command,
-                    usage,
-                    about,
+                    command: command.into(),
+                    usage: usage.into(),
+                    about: about.into(),
+                })
+                .or_else(|| {
+                    let entry = custom
+                        .iter()
+                        .find(|entry| name.strip_prefix('/') == Some(entry.name.as_str()))?;
+                    Some(Popup::Usage {
+                        command: name.to_owned().into(),
+                        usage: entry.argument_hint.clone()?.into(),
+                        about: entry.description.clone().unwrap_or_default().into(),
+                    })
                 }),
         }
+    }
+
+    pub(crate) fn needs_argument(&self, text: &str) -> bool {
+        let required = |usage: &str| !usage.is_empty() && !usage.starts_with('[');
+        COMMANDS
+            .iter()
+            .any(|(command, usage, _)| *command == text && required(usage))
+            || self
+                .slash
+                .custom_commands
+                .as_deref()
+                .unwrap_or_default()
+                .iter()
+                .any(|entry| {
+                    text.strip_prefix('/') == Some(entry.name.as_str())
+                        && entry.argument_hint.as_deref().is_some_and(required)
+                })
     }
 
     fn argument_words(

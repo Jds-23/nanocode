@@ -19,14 +19,14 @@ use crate::{
 
 pub const IMAGE_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "gif", "webp"];
 
-const SHELL_TIMEOUT: Duration = Duration::from_secs(2 * 60 * 60);
-const SHELL_OUTPUT_BYTES: usize = 1024 * 1024;
+pub(crate) const SHELL_TIMEOUT: Duration = Duration::from_secs(2 * 60 * 60);
+pub(crate) const SHELL_OUTPUT_BYTES: usize = 1024 * 1024;
 
 pub(crate) struct Shell {
-    index: usize,
-    started: std::time::Instant,
-    pending: Vec<u8>,
-    task: nanocode_executor::AbortHandle,
+    pub(crate) index: usize,
+    pub(crate) started: std::time::Instant,
+    pub(crate) pending: Vec<u8>,
+    pub(crate) task: nanocode_executor::AbortHandle,
 }
 
 struct ShellSink {
@@ -228,6 +228,7 @@ fn clipboard_image(path: &Path) -> Result<(), String> {
 impl App {
     pub(crate) fn update_finder(&mut self) {
         let _span = nanocode_trace::info_span!(target: "nanocode", "nc.action", action.name = "update_finder", session.id = self.agent.as_ref().map(|agent| agent.session_id())).entered();
+        self.refresh_custom_commands();
         let Some((mention, start, query)) =
             [Mention::File, Mention::Skill]
                 .into_iter()
