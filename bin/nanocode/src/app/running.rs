@@ -113,6 +113,7 @@ pub(super) fn run(
                 statusline: launch.style.statusline,
                 ..crate::slash::Slash::default()
             },
+            plan: crate::plan::PlanUi::default(),
         };
         if launch.vim || launch.style.vim {
             app.composer

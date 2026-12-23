@@ -31,6 +31,10 @@ pub const SECTIONS: [Section; 8] = [
             ),
             key("alt+o", "cycle tool output: collapsed → beautified → raw"),
             key(
+                "alt+m · /plan",
+                "toggle plan mode: the agent only reads until you approve its plan",
+            ),
+            key(
                 "ctrl+x · ↓ on empty prompt",
                 "agent list: switch to a subagent or the main thread; ctrl+x again goes back",
             ),

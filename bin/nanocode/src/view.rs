@@ -814,6 +814,22 @@ fn footer(app: &App, width: u16) -> Line<'static> {
         .iter()
         .flat_map(|field| status_field(app, *field, false))
         .collect();
+    if app.plan_mode() == Some(nanocode_agent::PlanMode::On) {
+        if !right.is_empty() {
+            right.push(Span::raw(" "));
+        }
+        let label = match app.plan.awaits_feedback() {
+            true => " plan · feedback ",
+            false => " plan ",
+        };
+        right.push(Span::styled(
+            label,
+            Style::default()
+                .fg(theme.code_background())
+                .bg(theme.thinking_medium())
+                .add_modifier(Modifier::BOLD),
+        ));
+    }
     if let Some(mode) = app.composer.vim_mode() {
         let style = match mode {
             nanocode_tui::composer::VimMode::Insert => Style::default().fg(theme.muted()),

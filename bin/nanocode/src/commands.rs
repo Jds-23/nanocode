@@ -1,4 +1,4 @@
-pub const COMMANDS: [(&str, &str, &str); 55] = [
+pub const COMMANDS: [(&str, &str, &str); 56] = [
     (
         "/model",
         "[model]",
@@ -82,6 +82,11 @@ pub const COMMANDS: [(&str, &str, &str); 55] = [
         "toggle the tree of active subagents; all lists finished ones too",
     ),
     ("/compact", "", "compact the conversation context"),
+    (
+        "/plan",
+        "[on|off|status]",
+        "plan mode: the agent only reads and plans until you approve its plan; alone toggles it",
+    ),
     (
         "/context",
         "",

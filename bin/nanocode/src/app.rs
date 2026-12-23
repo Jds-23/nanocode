@@ -70,6 +70,16 @@ const PROGRAM_STATUS_APP: &str = "nanocode";
 
 pub enum AppEvent {
     Reload,
+    PlanReview {
+        generation: u64,
+        review: nanocode_agent::PlanReview,
+    },
+    PlanSwitched {
+        generation: u64,
+        mode: nanocode_agent::PlanMode,
+        implement: bool,
+        result: std::result::Result<(), String>,
+    },
     TempoLoaded,
     Compacted {
         since: usize,
@@ -179,6 +189,8 @@ impl AppEvent {
     const fn kind(&self) -> &'static str {
         match self {
             Self::Reload => "reload",
+            Self::PlanReview { .. } => "plan_review",
+            Self::PlanSwitched { .. } => "plan_switched",
             Self::TempoLoaded => "tempo_loaded",
             Self::Compacted { .. } => "compacted",
             Self::TurnStarted { .. } => "turn_started",
@@ -290,6 +302,8 @@ pub enum PickerPurpose {
     StatusLine,
     Login,
     Agents(Vec<Option<nanocode::subagents::AgentId>>),
+    PlanReview,
+    ProposedPlan,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -440,6 +454,7 @@ pub struct App {
     pub(crate) rewinds: Vec<crate::rewind::Rewind>,
     pub(crate) boundary: Option<crate::rewind::Before>,
     pub(crate) slash: crate::slash::Slash,
+    pub(crate) plan: crate::plan::PlanUi,
 }
 
 pub async fn run(launch: Launch, terminal: TerminalSession) -> Result<()> {
@@ -1098,6 +1113,25 @@ impl App {
                 self.request_reload(false);
                 Redraw::Immediate
             }
+            AppEvent::PlanReview { generation, review } => {
+                if generation != self.generation {
+                    return Redraw::None;
+                }
+                self.plan_review(review);
+                Redraw::Immediate
+            }
+            AppEvent::PlanSwitched {
+                generation,
+                mode,
+                implement,
+                result,
+            } => {
+                if generation != self.generation {
+                    return Redraw::None;
+                }
+                self.plan_switched(mode, implement, result);
+                Redraw::Immediate
+            }
             AppEvent::TempoLoaded => {
                 if matches!(
                     self.overlay,
@@ -1186,6 +1220,9 @@ impl App {
                 };
                 if std::mem::take(&mut self.resuming) && result.is_err() && !self.interrupting {
                     self.hold_after_failed_resume();
+                }
+                if let Ok(finished) = &result {
+                    self.offer_proposed_plan(finished.final_message());
                 }
                 match result {
                     Err(error) if !self.mapper.reported() => {
@@ -1565,6 +1602,7 @@ impl App {
         self.events = Some((self.generation, ready.events));
         self.read_title(&ready.agent);
         self.agent = Some(ready.agent);
+        self.listen_for_plans();
         if let Some(side) = self.reload_side.take() {
             self.restore_side(side);
         }
@@ -2511,6 +2549,7 @@ impl App {
             KeyCode::Char('s') if control => self.command("thinking"),
             KeyCode::Char('t') if control => self.cycle_thinking(),
             KeyCode::Char('t') if alt => self.show_tree = !self.show_tree,
+            KeyCode::Char('m') if alt => self.toggle_plan(),
             KeyCode::Char('o') if control => self.toggle_full_detail(),
             KeyCode::Char('o') if alt => self.cycle_display_mode(),
             KeyCode::Char('x') if control => self.open_agent_list(),
@@ -3136,6 +3175,9 @@ impl App {
             self.run_shell(command.trim().to_owned());
             return;
         }
+        if self.plan_feedback(&text) {
+            return;
+        }
         if let Some(id) = self.focus {
             if !self.attachments.is_empty() {
                 self.flash("attachments go to the main thread; /agent returns to it");
@@ -3318,6 +3360,7 @@ impl App {
             "reset" => self.reset_session(),
             "fork" => self.open_rewind(),
             "agents" => self.agents_command(argument),
+            "plan" => self.plan_command(argument),
             name if self
                 .host
                 .config
@@ -3700,6 +3743,16 @@ impl App {
             {
                 self.open_models();
             }
+            PickerAction::Cancelled
+                if matches!(
+                    overlay,
+                    Overlay::Picker(PickerPurpose::PlanReview | PickerPurpose::ProposedPlan, _)
+                ) =>
+            {
+                if let Some(Overlay::Picker(purpose, _)) = self.overlay.take() {
+                    self.plan_dismissed(&purpose);
+                }
+            }
             PickerAction::Cancelled => self.close_overlay(),
             PickerAction::Selected(index) => {
                 let Some(Overlay::Picker(purpose, picker)) = self.overlay.take() else {
@@ -3896,6 +3949,8 @@ impl App {
                     self.resume(id.to_owned());
                 }
             }
+            PickerPurpose::PlanReview => self.review_picked(index),
+            PickerPurpose::ProposedPlan => self.proposed_picked(index),
         }
     }
 }

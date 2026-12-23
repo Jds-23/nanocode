@@ -29,6 +29,7 @@ mod opencode_console;
 mod opencode_go;
 mod openrouter;
 mod patch;
+mod plan;
 mod prepare;
 mod python;
 mod rewind;
