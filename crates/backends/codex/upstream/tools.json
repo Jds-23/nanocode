@@ -44,6 +44,14 @@
     {
       "path": "codex-rs/tools/src/json_schema/types.rs",
       "sha256": "c93f440f7723a7cad3d28ea0726e84d49d2662b29c36ab41567a5662e0525d2c"
+    },
+    {
+      "path": "codex-rs/collaboration-mode-templates/templates/plan.md",
+      "sha256": "d6d46c2d460a9d91ada2167605a8dfc56efde6b2ab61e101444c736c6fd6960a"
+    },
+    {
+      "path": "codex-rs/collaboration-mode-templates/templates/default.md",
+      "sha256": "1042cc643eb0147ca1039b19287c7462ceb297502f7f310d9664ac323a12feca"
     }
   ],
   "local_artifacts": [

@@ -14,7 +14,7 @@
   "header:x-codex-exclude-stream-fields": "nanocode asks the server to leave sequence numbers out of deltas and the preliminary reasoning ciphertext out of output_item.added, as codex-cli does after 0.169 (openai/codex#63461, #63479); nanocode reads only the finished item's ciphertext and no sequence numbers.",
   "header:x-codex-turn-metadata": "codex-cli sends the turn metadata as a header and in client_metadata; nanocode sends it only in client_metadata (the channel its WebSocket transport uses), with session, thread and turn ids, request_kind and tool_namespaces_info, and none of codex-cli's installation, window, sandbox or analytics fields.",
   "header:x-codex-window-id": "codex-cli numbers its compaction windows (<session>:<n>); nanocode has no window counter to report.",
-  "input:developer:collaboration_mode": "Part of codex-cli 0.169's multi-agent surface (see tool:collaboration.spawn_agent).",
+  "input:developer:collaboration_mode": "codex-cli sends its Default <collaboration_mode> message in every session; nanocode sends codex-cli's Plan and Default messages (client/prompts/collaboration-*.md) only when the user switches plan mode, so a session that never plans carries none.",
   "input:developer:multi_agent_mode": "Part of codex-cli 0.169's multi-agent surface (see tool:collaboration.spawn_agent).",
   "input:developer:multi_agent_role": "Part of codex-cli 0.169's multi-agent surface (see tool:collaboration.spawn_agent).",
   "input:developer:skills_instructions": "codex-cli lists the system skills it installs under CODEX_HOME; a nanocode session has no skills directory.",

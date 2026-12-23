@@ -56,6 +56,29 @@
       "json_pointer": "/models/0/model_messages/persistent_turn_budget",
       "sha256": "ee9cc13bee4bba760d80e76af39705b9d8b777f2591e04b14803e295f95e4bec",
       "bytes": 774
+    },
+    {
+      "file": "collaboration-default-sol.md",
+      "model_slug": "gpt-6.1-sol",
+      "json_pointer": "/models/4/model_messages/collaboration_modes/default",
+      "sha256": "c1ed5ce0a3a49ba35b9eeba9774e0bd8ebd10eddec13b2dac564e7170513356c",
+      "bytes": 879,
+      "also": [
+        "gpt-6-astra",
+        "gpt-6-luna"
+      ]
+    },
+    {
+      "file": "collaboration-default-sol-6.2.md",
+      "model_slug": "gpt-6.2-sol",
+      "json_pointer": "/models/1/model_messages/collaboration_modes/default",
+      "sha256": "fe48388213363ce4658ab312cf36b2d32bac04b4fb285124dc694553910751d0",
+      "bytes": 1015,
+      "also": [
+        "gpt-6.2-astra",
+        "gpt-6.3-astra",
+        "gpt-6.1-terra"
+      ]
     }
   ],
   "scope": "Exact base instruction strings only. Runtime additions, permissions, tool definitions, tool availability and prompt assembly are separate and are not certified by this file.",
@@ -73,5 +96,23 @@
     "sha256": "ac8ae107a0d72fe3476b430afb161ea4e67da2e446d778aefc44828160559807",
     "bytes": 20903,
     "extraction": "The file as published, unmodified."
+  },
+  "templates": {
+    "use": "Collaboration mode developer instructions, wrapped in <collaboration_mode> tags as codex-cli sends them: Plan for every model, Default from the model catalog, or the bundled Default template for a model whose catalog entry has none.",
+    "files": [
+      {
+        "file": "collaboration-plan.md",
+        "source": "codex-rs/collaboration-mode-templates/templates/plan.md",
+        "sha256": "d6d46c2d460a9d91ada2167605a8dfc56efde6b2ab61e101444c736c6fd6960a",
+        "bytes": 9184
+      },
+      {
+        "file": "collaboration-default.md",
+        "source": "codex-rs/collaboration-mode-templates/templates/default.md",
+        "sha256": "1042cc643eb0147ca1039b19287c7462ceb297502f7f310d9664ac323a12feca",
+        "bytes": 1288
+      }
+    ],
+    "extraction": "The file at the pinned revision, unmodified."
   }
 }

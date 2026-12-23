@@ -278,6 +278,14 @@ pub(super) fn spawn_agent_driver(
     ));
     let (initial_persisted, initial_ready) = oneshot::channel();
     let ending_turn = Arc::new(nanocode_sync::Atom::new(None));
+    let plan = (child_handle.origin() == crate::Origin::Root).then(|| {
+        let plan =
+            crate::plan::CodexPlan::new(tools.plan_gate(), &session_id_text, spawner.config.model);
+        if let Some(prepared) = &initial_model {
+            plan.restore(&prepared.checkpoint.snapshot_history());
+        }
+        plan
+    });
     let agent = runtime.bind(LocalLifecycle {
         child_handle,
         commands,
@@ -287,6 +295,7 @@ pub(super) fn spawn_agent_driver(
         initial_ready: Arc::new(nanocode_sync::Slot::new(Some(initial_ready))),
         images: spawner.images.clone(),
         ending_turn: Arc::clone(&ending_turn),
+        plan,
     });
 
     tools.start_providers();

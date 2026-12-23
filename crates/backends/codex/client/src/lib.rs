@@ -133,3 +133,12 @@ pub mod __private {
 pub use nanocode_types::*;
 
 pub const COMPACT_PROMPT: &str = include_str!("../prompts/compact.md");
+
+pub mod collaboration_modes {
+    pub const OPEN_TAG: &str = "<collaboration_mode>";
+    pub const CLOSE_TAG: &str = "</collaboration_mode>";
+    pub const PLAN: &str = include_str!("../prompts/collaboration-plan.md");
+    pub const DEFAULT: &str = include_str!("../prompts/collaboration-default.md");
+    pub const DEFAULT_SOL: &str = include_str!("../prompts/collaboration-default-sol.md");
+    pub const DEFAULT_SOL_62: &str = include_str!("../prompts/collaboration-default-sol-6.2.md");
+}

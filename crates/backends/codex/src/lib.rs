@@ -19,6 +19,7 @@ mod service_tier_serde;
 pub use harness::{ClaudeModel, HarnessFamily, ModelCapabilities, ModelSelection, ModelTransport};
 
 mod model;
+mod plan;
 
 mod prompt_cache;
 

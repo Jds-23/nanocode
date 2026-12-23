@@ -61,6 +61,7 @@ pub(super) struct LocalLifecycle {
     pub(super) initial_ready: Arc<nanocode_sync::Slot<oneshot::Receiver<Result<()>>>>,
     pub(super) images: ImageHistory,
     pub(super) ending_turn: Arc<nanocode_sync::Atom<Option<u64>>>,
+    pub(super) plan: Option<Arc<crate::plan::CodexPlan>>,
 }
 
 async fn store_prompt_images(images: &ImageHistory, prompt: &mut Prompt) -> Result<()> {
@@ -461,6 +462,42 @@ impl LifecycleBackend for LocalLifecycle {
                 }
             })
             .await
+        })
+    }
+
+    fn plan_mode(&self) -> Option<nanocode_agent_core::PlanMode> {
+        self.plan.as_ref().map(|plan| plan.mode())
+    }
+
+    fn set_plan_mode(&self, mode: nanocode_agent_core::PlanMode) -> BackendFuture<Result<()>> {
+        let plan = self.plan.clone();
+        let commands = self.commands.clone();
+        let shutdown = self.shutdown.clone();
+        Box::pin(async move {
+            let plan = plan.ok_or(NanocodeError::UnsupportedCapability {
+                capability: "plan_mode",
+            })?;
+            let previous = plan.mode();
+            if previous == mode {
+                return Ok(());
+            }
+            let text = plan.notice(mode);
+            plan.switch(mode);
+            let appended = request_command(&commands, &shutdown, |result| {
+                Command::AppendDeveloperMessage {
+                    text,
+                    result: super::turn::DeveloperMessageResult::Notice {
+                        prefix: Some(crate::plan::notice_prefix().to_owned()),
+                        result,
+                    },
+                }
+            })
+            .await;
+            if let Err(error) = appended {
+                plan.switch(previous);
+                return Err(error);
+            }
+            Ok(())
         })
     }
 

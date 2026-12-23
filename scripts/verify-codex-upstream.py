@@ -60,6 +60,12 @@ for entry in prompts['prompts']:
     require_hash(local, entry['sha256'], entry['file'])
     if local != extracted or len(local) != entry['bytes']:
         raise ValueError(f"Prompt extraction differs: {entry['file']}")
+templates = prompts.get('templates', {}).get('files', [])
+for entry in templates:
+    local = (backend / 'client/prompts' / entry['file']).read_bytes()
+    require_hash(local, entry['sha256'], entry['file'])
+    if local != sources[entry['source']] or len(local) != entry['bytes']:
+        raise ValueError(f"Template differs from pinned upstream: {entry['file']}")
 for entry in tools['local_artifacts']:
     require_hash((backend / entry['path']).read_bytes(), entry['sha256'], entry['path'])
 grammar = (backend / 'src/builtin_tools/apply_patch/apply_patch.lark').read_bytes()
@@ -68,6 +74,7 @@ if grammar != sources['codex-rs/core/assets/tools/apply_patch.lark']:
 report = {
     'revision': tools['revision'],
     'prompt_bytes_verified': [entry['file'] for entry in prompts['prompts']],
+    'template_bytes_verified': [entry['file'] for entry in templates],
     'source_hashes_verified': list(sources),
     'local_artifact_hashes_verified': [entry['path'] for entry in tools['local_artifacts']],
     'grammar_bytes_verified': True,
