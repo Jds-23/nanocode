@@ -7,9 +7,9 @@ pub mod session;
 pub mod title;
 pub mod usage;
 pub use agent::{
-    Agent, AgentHandle, AgentSessionContext, BuilderBackend, PromptRequest, PromptRoute,
-    SessionTitle, SideAnswer, SpawnOptions, SteerReceiptStatus, Turn, TurnControl, TurnResult,
-    WeakAgent,
+    Agent, AgentHandle, AgentSessionContext, BuilderBackend, PlanMode, PlanReview, PlanVerdict,
+    PromptRequest, PromptRoute, SessionTitle, SideAnswer, SpawnOptions, SteerReceiptStatus, Turn,
+    TurnControl, TurnResult, WeakAgent,
 };
 pub use error::{
     BackendError, BackendFailure, CompactionRecovery, ExecutionPolicyDisposition, NanocodeError,

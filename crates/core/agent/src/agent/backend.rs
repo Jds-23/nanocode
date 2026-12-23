@@ -641,6 +641,18 @@ pub trait LifecycleBackend: Send + Sync + 'static {
         Box::pin(async move { appended.await.map(|_| true) })
     }
 
+    fn plan_mode(&self) -> Option<super::PlanMode> {
+        None
+    }
+
+    fn set_plan_mode(&self, _mode: super::PlanMode) -> BackendFuture<Result<()>> {
+        unsupported("plan_mode")
+    }
+
+    fn plan_review(&self) -> BackendFuture<Option<super::PlanReview>> {
+        Box::pin(async { None })
+    }
+
     fn context(&self) -> BackendFuture<Result<AgentSessionContext>>;
 
     fn checkpoint(&self) -> BackendFuture<Result<SessionCheckpoint>>;

@@ -560,6 +560,15 @@ impl LifecycleBackend for Owned {
     ) -> BackendFuture<Result<bool>> {
         self.0.backend().append_developer_notice(text, prefix)
     }
+    fn plan_mode(&self) -> Option<crate::PlanMode> {
+        self.0.backend().plan_mode()
+    }
+    fn set_plan_mode(&self, mode: crate::PlanMode) -> BackendFuture<Result<()>> {
+        self.0.backend().set_plan_mode(mode)
+    }
+    fn plan_review(&self) -> BackendFuture<Option<crate::PlanReview>> {
+        self.0.backend().plan_review()
+    }
     fn context(&self) -> BackendFuture<Result<crate::AgentSessionContext>> {
         self.0.backend().context()
     }

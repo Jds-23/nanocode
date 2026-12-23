@@ -1478,6 +1478,19 @@ impl Agent {
         self.backend.compact().await
     }
 
+    #[must_use]
+    pub fn plan_mode(&self) -> Option<super::PlanMode> {
+        self.backend.plan_mode()
+    }
+
+    pub async fn set_plan_mode(&self, mode: super::PlanMode) -> Result<()> {
+        self.backend.set_plan_mode(mode).await
+    }
+
+    pub async fn plan_review(&self) -> Option<super::PlanReview> {
+        self.backend.plan_review().await
+    }
+
     pub async fn preconnect(&self) -> Result<()> {
         self.backend.preconnect().await
     }
