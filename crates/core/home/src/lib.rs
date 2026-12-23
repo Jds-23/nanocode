@@ -2,6 +2,8 @@
 pub mod account;
 #[cfg(not(target_family = "wasm"))]
 pub mod claim;
+mod commands;
+mod frontmatter;
 mod fs_util;
 mod instructions;
 #[cfg(not(target_family = "wasm"))]
@@ -27,6 +29,10 @@ use std::{
 
 use serde::Serialize;
 
+pub use commands::{
+    COMMAND_FILE_EXTENSION, COMMAND_NAMESPACE_SEPARATOR, CommandEntry, CommandPart, CommandRoot,
+    CommandSet, resolve_commands,
+};
 pub use instructions::{
     GlobalInstructions, InstructionKind, InstructionSource, MAX_INSTRUCTION_FILE_BYTES,
     PROJECT_DOC_SEPARATOR, combine_instructions, global_instructions,

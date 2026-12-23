@@ -9,7 +9,7 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Nanocode home, AGENTS.md instruction and skill resolution"
+description = "Nanocode home, AGENTS.md instruction, skill and custom command resolution"
 keywords = ["ai", "agents", "codex", "claude", "skills"]
 categories = ["development-tools", "filesystem"]
 
